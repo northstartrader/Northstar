@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overview — Northstar</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside id="sidebar"></aside>
+    <main>
+      <header id="topbar" class="topbar"></header>
+      <div class="notice"><strong>Practice account:</strong> This simulator uses virtual funds and real-time synthetic price ticks. It does not place real trades.</div>
+
+      <section id="summaryGrid" class="summary-grid"></section>
+
+      <section class="workspace">
+        <div>
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title">Markets</div>
+              <div class="market-tabs">
+                <button class="tab active" data-market="All">All</button>
+                <button class="tab" data-market="Stocks">Stocks</button>
+                <button class="tab" data-market="Crypto">Crypto</button>
+                <button class="tab" data-market="Forex">Forex</button>
+              </div>
+            </div>
+            <div class="search-wrap" style="padding-bottom:0;">
+              <input id="search" class="search" type="search" placeholder="Search name or symbol…">
+            </div>
+            <div id="assetList" class="asset-list"></div>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="panel-head">
+              <div class="selected-asset">
+                <span id="selectedIcon" class="coin">N</span>
+                <div>
+                  <div class="selected-title" id="selectedName">NVIDIA</div>
+                  <div class="subtitle" id="selectedSymbol">NVDA · Stock</div>
+                </div>
+              </div>
+              <div class="range-tabs">
+                <button class="range" data-range="1D">1D</button>
+                <button class="range active" data-range="1W">1W</button>
+                <button class="range" data-range="1M">1M</button>
+                <button class="range" data-range="1Y">1Y</button>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <div class="selected-price" id="selectedPrice">$875.28</div>
+              <div class="subtitle" id="selectedChange">+2.41% today</div>
+              <svg viewBox="0 0 720 205" preserveAspectRatio="none" aria-label="Price chart">
+                <defs>
+                  <linearGradient id="chartGradient" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stop-color="#8b7cff" stop-opacity=".28"/>
+                    <stop offset="100%" stop-color="#8b7cff" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <line class="chart-grid" x1="0" y1="35" x2="720" y2="35"/>
+                <line class="chart-grid" x1="0" y1="85" x2="720" y2="85"/>
+                <line class="chart-grid" x1="0" y1="135" x2="720" y2="135"/>
+                <path id="chartArea" class="chart-area"></path>
+                <path id="chartLine" class="chart-line"></path>
+              </svg>
+              <div class="chart-labels" id="chartLabels"></div>
+            </div>
+          </div>
+
+          <div class="panel history">
+            <div class="panel-head">
+              <div class="panel-title">Recent activity</div>
+              <a href="activity.html" class="mini-btn">View all</a>
+            </div>
+            <div id="historyList" class="history-list"></div>
+          </div>
+        </div>
+
+        <div class="panel trade-panel">
+          <div class="panel-head"><div class="panel-title">Place a trade</div><span class="subtitle">Market order</span></div>
+          <div class="trade-body">
+            <div class="side-toggle">
+              <button id="buyTab" class="active buy">Buy</button>
+              <button id="sellTab" class="sell">Sell</button>
+            </div>
+            <div class="field-header">
+              <label class="field-label" for="quantity">Quantity</label>
+              <button type="button" id="maxBtn" class="max-btn">Max</button>
+            </div>
+            <div class="input-row">
+              <input id="quantity" type="number" min="0" step="any" value="1">
+              <span class="input-suffix" id="quantityUnit">shares</span>
+            </div>
+            <div class="trade-info"><span>Estimated total</span><strong id="estimatedTotal">$875.28</strong></div>
+            <div class="trade-info"><span>Available cash</span><strong id="availableCash">$100,000.00</strong></div>
+            <div class="trade-info"><span>Current holding</span><strong id="currentHolding">0 shares</strong></div>
+            <button id="tradeButton" class="trade-button">Buy NVDA</button>
+            <div id="tradeMessage" class="message" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if (!Northstar.requireAuth()) throw new Error("Redirecting");
+
+    Northstar.renderShell("dashboard", null, "Here’s your market overview for today.");
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedSymbol = params.get("symbol");
+    let selected = Northstar.state.assets.find(a => a.symbol === requestedSymbol) || Northstar.state.assets[0];
+    let activeMarket = "All";
+    let activeRange = "1W";
+    let side = "buy";
+
+    const rangeAxisLabels = {
+      "1D": ["09:30", "11:00", "12:30", "14:00", "15:30", "Now"],
+      "1W": ["Mon", "Tue", "Wed", "Thu", "Fri", "Today"],
+      "1M": ["Wk 1", "Wk 2", "Wk 3", "Wk 4", "Today"],
+      "1Y": ["Q1", "Q2", "Q3", "Q4", "Today"]
+    };
+
+    function renderAssets() {
+      const query = document.getElementById("search").value.trim().toLowerCase();
+      const filtered = Northstar.state.assets.filter(a =>
+        (activeMarket === "All" || a.market === activeMarket) &&
+        (a.name.toLowerCase().includes(query) || a.symbol.toLowerCase().includes(query))
+      );
+
+      document.getElementById("assetList").innerHTML = filtered.length
+        ? filtered.map(asset => `
+          <button class="asset-row ${selected.symbol === asset.symbol ? "selected" : ""}" data-symbol="${asset.symbol}">
+            <span class="asset-name">
+              <span class="coin" style="background:${asset.color}">${asset.icon}</span>
+              <span class="asset-label">
+                <span class="asset-symbol">${asset.symbol}</span>
+                <span class="asset-full">${asset.name}</span>
+              </span>
+            </span>
+            <span class="asset-price">${Northstar.formatPrice(asset)}</span>
+            <span class="asset-change ${asset.change >= 0 ? "positive" : "negative"}">${asset.change >= 0 ? "+" : ""}${asset.change.toFixed(2)}%</span>
+          </button>`).join("")
+        : '<div class="empty">No matching assets found.</div>';
+
+      document.querySelectorAll(".asset-row").forEach(row => {
+        row.addEventListener("click", () => {
+          selected = Northstar.state.assets.find(a => a.symbol === row.dataset.symbol);
+          updateSelected();
+          renderAssets();
+        });
+      });
+    }
+
+    function updateSelected() {
+      document.getElementById("selectedIcon").textContent = selected.icon;
+      document.getElementById("selectedIcon").style.background = selected.color;
+      document.getElementById("selectedName").textContent = selected.name;
+      document.getElementById("selectedSymbol").textContent = `${selected.symbol} · ${Northstar.marketSingular[selected.market]}`;
+      document.getElementById("selectedPrice").textContent = Northstar.formatPrice(selected);
+
+      const change = document.getElementById("selectedChange");
+      change.textContent = `${selected.change >= 0 ? "+" : ""}${selected.change.toFixed(2)}% today`;
+      change.className = `subtitle ${selected.change >= 0 ? "positive" : "negative"}`;
+      document.getElementById("quantityUnit").textContent = selected.unit;
+
+      updateTradePanel();
+      drawChart();
+    }
+
+    function updateTradePanel() {
+      const qty = Math.max(0, Number(document.getElementById("quantity").value) || 0);
+      const held = Northstar.state.positions[selected.symbol]?.qty || 0;
+
+      document.getElementById("estimatedTotal").textContent = Northstar.money(qty * selected.price);
+      document.getElementById("availableCash").textContent = Northstar.money(Northstar.state.cash);
+      document.getElementById("currentHolding").textContent = `${held} ${selected.unit}`;
+
+      const btn = document.getElementById("tradeButton");
+      btn.textContent = `${side === "buy" ? "Buy" : "Sell"} ${selected.symbol}`;
+      btn.className = `trade-button ${side === "sell" ? "sell" : ""}`;
+    }
+
+    function drawChart() {
+      const series = selected.series;
+      const min = Math.min(...series);
+      const max = Math.max(...series);
+      const span = max - min || 1;
+      const points = series.map((v, i) => [i * (720 / (series.length - 1)), 175 - ((v - min) / span) * 145]);
+      const line = points.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+
+      document.getElementById("chartLine").setAttribute("d", line);
+      document.getElementById("chartArea").setAttribute("d", `${line} L720,205 L0,205 Z`);
+      document.getElementById("chartLabels").innerHTML =
+        (rangeAxisLabels[activeRange] || rangeAxisLabels["1W"]).map(l => `<span>${l}</span>`).join("");
+    }
+
+    function renderHistory() {
+      const list = Northstar.state.history;
+      const el = document.getElementById("historyList");
+      if (!list.length) {
+        el.innerHTML = '<div class="empty">Your practice trades will appear here.</div>';
+        return;
+      }
+      el.innerHTML = list.slice(0, 5).map(item => `
+        <div class="history-row">
+          <div>
+            <strong class="${item.side === "buy" ? "positive" : "negative"}">${item.side.toUpperCase()} ${item.symbol}</strong>
+            <div class="history-meta">${item.quantity} ${item.unit} · ${item.time}</div>
+          </div>
+          <strong>${Northstar.money(item.total)}</strong>
+        </div>`).join("");
+    }
+
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+        tab.classList.add("active");
+        activeMarket = tab.dataset.market;
+        renderAssets();
+      });
+    });
+
+    document.querySelectorAll(".range").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".range").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeRange = btn.dataset.range;
+        selected.series = Northstar.generateSeries(selected.price, 48);
+        drawChart();
+      });
+    });
+
+    document.getElementById("search").addEventListener("input", renderAssets);
+    document.getElementById("quantity").addEventListener("input", updateTradePanel);
+
+    document.getElementById("maxBtn").addEventListener("click", () => {
+      const input = document.getElementById("quantity");
+      if (side === "buy") {
+        const max = Northstar.state.cash / selected.price;
+        input.value = selected.market === "Stocks" ? Math.floor(max) : Math.floor(max * 10000) / 10000;
+      } else {
+        input.value = Northstar.state.positions[selected.symbol]?.qty || 0;
+      }
+      updateTradePanel();
+    });
+
+    document.getElementById("buyTab").addEventListener("click", () => {
+      side = "buy";
+      document.getElementById("buyTab").classList.add("active");
+      document.getElementById("sellTab").classList.remove("active");
+      updateTradePanel();
+    });
+
+    document.getElementById("sellTab").addEventListener("click", () => {
+      side = "sell";
+      document.getElementById("sellTab").classList.add("active");
+      document.getElementById("buyTab").classList.remove("active");
+      updateTradePanel();
+    });
+
+    document.getElementById("tradeButton").addEventListener("click", () => {
+      const res = Northstar.executeTrade(selected.symbol, side, document.getElementById("quantity").value);
+      const msg = document.getElementById("tradeMessage");
+      msg.textContent = res.msg;
+      msg.className = `message ${res.ok ? "positive" : "negative"}`;
+    });
+
+    function refreshAll() {
+      Northstar.renderSummaryCards();
+      renderAssets();
+      updateSelected();
+      renderHistory();
+    }
+
+    Northstar.onUpdate(refreshAll);
+    refreshAll();
+    Northstar.startEngine();
+  </script>
+</body>
+</html>
