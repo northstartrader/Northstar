@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings — Northstar</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside id="sidebar"></aside>
+    <main>
+      <header id="topbar" class="topbar"></header>
+
+      <div class="settings-grid">
+        <div class="panel">
+          <div class="panel-head"><div class="panel-title">Trader Profile &amp; Feed</div></div>
+          <div class="settings-body">
+            <div class="form-group">
+              <label for="displayNameInput">Display Name</label>
+              <input id="displayNameInput" type="text">
+            </div>
+            <div class="form-group">
+              <label for="emailInput">Email Address</label>
+              <input id="emailInput" type="email">
+            </div>
+            <div class="form-group">
+              <label for="tickSpeedSelect">Market Simulation Speed</label>
+              <select id="tickSpeedSelect">
+                <option value="1000">Fast (Every 1 second)</option>
+                <option value="2000">Normal (Every 2 seconds)</option>
+                <option value="5000">Slow (Every 5 seconds)</option>
+              </select>
+            </div>
+            <button id="saveBtn" class="btn-primary">Save Preferences</button>
+            <div id="saveMsg" class="message" style="text-align:left;margin-top:0;"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div class="panel-title">Practice Account Reset</div></div>
+          <div class="settings-body">
+            <p class="subtitle" style="margin:0;line-height:1.6;">
+              Restore your virtual balance back to <strong>$100,000.00</strong>, close all open positions, and wipe your simulated trade history.
+            </p>
+            <button id="resetBtn" class="btn-danger">Reset Virtual Account</button>
+            <div id="resetMsg" class="message" style="text-align:left;margin-top:0;"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if (!Northstar.requireAuth()) throw new Error("Redirecting");
+    Northstar.renderShell("settings", "Settings", "Manage your profile, simulation speed, and virtual balance.");
+
+    document.getElementById("displayNameInput").value = Northstar.state.user.name;
+    document.getElementById("emailInput").value = Northstar.state.user.email;
+    document.getElementById("tickSpeedSelect").value = String(Northstar.state.tickSpeed);
+
+    document.getElementById("saveBtn").addEventListener("click", () => {
+      const name = document.getElementById("displayNameInput").value.trim();
+      const email = document.getElementById("emailInput").value.trim();
+      if (name) Northstar.state.user.name = name;
+      if (email) Northstar.state.user.email = email;
+      Northstar.state.tickSpeed = Number(document.getElementById("tickSpeedSelect").value) || 2000;
+
+      Northstar.saveState();
+      Northstar.startEngine();
+      Northstar.renderShell("settings", "Settings", "Manage your profile, simulation speed, and virtual balance.");
+
+      const msg = document.getElementById("saveMsg");
+      msg.textContent = "Preferences saved successfully.";
+      msg.className = "message positive";
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      Northstar.resetAccount();
+      const msg = document.getElementById("resetMsg");
+      msg.textContent = "Virtual balance reset to $100,000.00.";
+      msg.className = "message positive";
+    });
+
+    Northstar.startEngine();
+  </script>
+</body>
+</html>
