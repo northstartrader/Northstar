@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Markets — Northstar</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside id="sidebar"></aside>
+    <main>
+      <header id="topbar" class="topbar"></header>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">All Tradable Instruments</div>
+          <div class="market-tabs">
+            <button class="tab active" data-market="All">All</button>
+            <button class="tab" data-market="Stocks">Stocks</button>
+            <button class="tab" data-market="Crypto">Crypto</button>
+            <button class="tab" data-market="Forex">Forex</button>
+          </div>
+        </div>
+        <div class="search-wrap">
+          <input id="marketSearch" class="search" type="search" placeholder="Filter by symbol or company name…">
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th>Category</th>
+                <th>Last Price</th>
+                <th>24h Change</th>
+                <th>Your Holding</th>
+                <th>Position Value</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="marketsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if (!Northstar.requireAuth()) throw new Error("Redirecting");
+    Northstar.renderShell("markets", "Markets", "Browse real-time simulated quotes across stocks, crypto, and forex.");
+
+    let activeMarket = "All";
+
+    function renderTable() {
+      const q = document.getElementById("marketSearch").value.trim().toLowerCase();
+      const rows = Northstar.state.assets.filter(a =>
+        (activeMarket === "All" || a.market === activeMarket) &&
+        (a.name.toLowerCase().includes(q) || a.symbol.toLowerCase().includes(q))
+      );
+
+      document.getElementById("marketsBody").innerHTML = rows.length
+        ? rows.map(asset => {
+            const pos = Northstar.state.positions[asset.symbol];
+            const held = pos ? `${pos.qty} ${asset.unit}` : "—";
+            const val = pos ? Northstar.money(pos.qty * asset.price) : "—";
+            return `
+              <tr>
+                <td>
+                  <div class="asset-name">
+                    <span class="coin" style="background:${asset.color}">${asset.icon}</span>
+                    <div class="asset-label">
+                      <div class="asset-symbol">${asset.symbol}</div>
+                      <div class="asset-full">${asset.name}</div>
+                    </div>
+                  </div>
+                </td>
+                <td style="text-align:right;color:var(--muted)">${asset.market}</td>
+                <td><strong>${Northstar.formatPrice(asset)}</strong></td>
+                <td class="${asset.change >= 0 ? "positive" : "negative"}">${asset.change >= 0 ? "+" : ""}${asset.change.toFixed(2)}%</td>
+                <td>${held}</td>
+                <td>${val}</td>
+                <td><a href="dashboard.html?symbol=${encodeURIComponent(asset.symbol)}" class="mini-btn">Trade</a></td>
+              </tr>`;
+          }).join("")
+        : '<tr><td colspan="7" class="empty">No matching instruments found.</td></tr>';
+    }
+
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+        tab.classList.add("active");
+        activeMarket = tab.dataset.market;
+        renderTable();
+      });
+    });
+
+    document.getElementById("marketSearch").addEventListener("input", renderTable);
+
+    Northstar.onUpdate(renderTable);
+    renderTable();
+    Northstar.startEngine();
+  </script>
+</body>
+</html>
