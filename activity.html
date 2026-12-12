@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Activity — Northstar</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside id="sidebar"></aside>
+    <main>
+      <header id="topbar" class="topbar"></header>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Order History</div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <div class="market-tabs">
+              <button class="tab active" data-side="all">All</button>
+              <button class="tab" data-side="buy">Buys</button>
+              <button class="tab" data-side="sell">Sells</button>
+            </div>
+            <button id="exportCsvBtn" class="mini-btn">Export CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date &amp; Time</th>
+                <th>Side</th>
+                <th>Symbol</th>
+                <th>Quantity</th>
+                <th>Execution Price</th>
+                <th>Total Value</th>
+              </tr>
+            </thead>
+            <tbody id="activityBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if (!Northstar.requireAuth()) throw new Error("Redirecting");
+    Northstar.renderShell("activity", "Activity", "Complete audit log of your simulated market orders.");
+
+    let sideFilter = "all";
+
+    function renderActivity() {
+      const list = Northstar.state.history.filter(item => sideFilter === "all" || item.side === sideFilter);
+      const tbody = document.getElementById("activityBody");
+
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">No matching orders recorded yet.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map(item => `
+        <tr>
+          <td style="text-align:left;color:var(--muted)">${item.date || "Today"} · ${item.time}</td>
+          <td class="${item.side === "buy" ? "positive" : "negative"}"><strong>${item.side.toUpperCase()}</strong></td>
+          <td><strong>${item.symbol}</strong></td>
+          <td>${item.quantity} ${item.unit}</td>
+          <td>${item.execPrice}</td>
+          <td><strong>${Northstar.money(item.total)}</strong></td>
+        </tr>`).join("");
+    }
+
+    document.querySelectorAll(".tab[data-side]").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab[data-side]").forEach(t => t.classList.remove("active"));
+        tab.classList.add("active");
+        sideFilter = tab.dataset.side;
+        renderActivity();
+      });
+    });
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      if (!Northstar.state.history.length) return;
+      const header = "Date,Time,Side,Symbol,Quantity,Unit,Price,TotalUSD\n";
+      const rows = Northstar.state.history.map(h =>
+        `"${h.date || ""}","${h.time}","${h.side.toUpperCase()}","${h.symbol}",${h.quantity},"${h.unit}","${h.execPrice}",${h.total.toFixed(2)}`
+      ).join("\n");
+      const blob = new Blob([header + rows], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "northstar-trades.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    renderActivity();
+    Northstar.startEngine();
+  </script>
+</body>
+</html>
